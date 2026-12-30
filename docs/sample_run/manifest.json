@@ -1,0 +1,407 @@
+{
+  "run_id": "20261127-142235-815c17",
+  "question": "Analyze our sales data, identify the main reasons for the decline in revenue in the second half of 2025, and recommend actions.",
+  "status": "completed",
+  "created_at": "2026-11-27T14:22:38",
+  "duration_s": 2.58,
+  "llm": {
+    "provider": "replay",
+    "model": "gpt-4.1-mini",
+    "temperature": 0.0
+  },
+  "warehouse": {
+    "kind": "duckdb",
+    "dialect": "duckdb",
+    "fingerprint": "dc1e69712034f47c"
+  },
+  "answer": {
+    "text": "Revenue fell 1.85M (-5.7%) from H1 to H2 2025. Three overlapping drivers explain it: churn of EMEA Enterprise accounts (45 of 101 stopped buying), a fall in Electronics volume after a 17.2% price increase, and a weaker Partner channel after partner marketing spend was cut 59.9%.",
+    "value": -1851992.05,
+    "label": "EMEA Enterprise"
+  },
+  "tasks": [
+    {
+      "id": "t1",
+      "agent": "sql",
+      "objective": "Monthly revenue for all months: columns month, revenue.",
+      "inputs": [],
+      "origin": "planner",
+      "status": "ok",
+      "attempts": 1,
+      "repairs": 0,
+      "sql": "SELECT DATE_TRUNC('MONTH', o.order_date) AS month, SUM(i.quantity * i.unit_price) AS revenue FROM order_items AS i JOIN orders AS o ON o.order_id = i.order_id GROUP BY 1 ORDER BY 1 LIMIT 5000",
+      "code": null,
+      "chart_spec": null,
+      "output_hash": "7dc64811f38ae3b7",
+      "error": null,
+      "contains_pii": false
+    },
+    {
+      "id": "t2",
+      "agent": "sql",
+      "objective": "Headline: revenue H1 2025, H2 2025, H2 2024, the H1->H2 2025 change (absolute and %), and year-over-year % change for H2 2025 and H1 2025.",
+      "inputs": [],
+      "origin": "planner",
+      "status": "ok",
+      "attempts": 1,
+      "repairs": 0,
+      "sql": "WITH h AS (SELECT SUM(CASE WHEN o.order_date >= CAST('2024-01-01' AS DATE) AND o.order_date < CAST('2024-07-01' AS DATE) THEN i.quantity * i.unit_price END) AS h1_2024, SUM(CASE WHEN o.order_date >= CAST('2024-07-01' AS DATE) AND o.order_date < CAST('2025-01-01' AS DATE) THEN i.quantity * i.unit_price END) AS h2_2024, SUM(CASE WHEN o.order_date >= CAST('2025-01-01' AS DATE) AND o.order_date < CAST('2025-07-01' AS DATE) THEN i.quantity * i.unit_price END) AS h1_2025, SUM(CASE WHEN o.order_date >= CAST('2025-07-01' AS DATE) THEN i.quantity * i.unit_price END) AS h2_2025 FROM order_items AS i JOIN orders AS o ON o.order_id = i.order_id) SELECT h1_2025, h2_2025, h2_2024, h2_2025 - h1_2025 AS hoh_change, ROUND(CAST(100.0 * (h2_2025 - h1_2025) / h1_2025 AS DECIMAL(18, 3)), 1) AS hoh_change_pct, ROUND(CAST(100.0 * (h2_2025 - h2_2024) / h2_2024 AS DECIMAL(18, 3)), 1) AS yoy_change_pct, ROUND(CAST(100.0 * (h1_2025 - h1_2024) / h1_2024 AS DECIMAL(18, 3)), 1) AS h1_yoy_change_pct FROM h LIMIT 5000",
+      "code": null,
+      "chart_spec": null,
+      "output_hash": "25bb2b62a4f4d9b3",
+      "error": null,
+      "contains_pii": false
+    },
+    {
+      "id": "t3",
+      "agent": "sql",
+      "objective": "Revenue by region x segment for H1 2025 and H2 2025 with absolute change and % change, sorted by change ascending.",
+      "inputs": [],
+      "origin": "planner",
+      "status": "ok",
+      "attempts": 1,
+      "repairs": 0,
+      "sql": "WITH r AS (SELECT rg.region_name, c.segment, SUM(CASE WHEN o.order_date < CAST('2025-07-01' AS DATE) THEN i.quantity * i.unit_price ELSE 0 END) AS h1_revenue, SUM(CASE WHEN o.order_date >= CAST('2025-07-01' AS DATE) THEN i.quantity * i.unit_price ELSE 0 END) AS h2_revenue FROM order_items AS i JOIN orders AS o ON o.order_id = i.order_id JOIN customers AS c ON c.customer_id = o.customer_id JOIN regions AS rg ON rg.region_id = c.region_id WHERE o.order_date >= CAST('2025-01-01' AS DATE) GROUP BY rg.region_name, c.segment) SELECT region_name || ' \u00b7 ' || segment AS region_segment, region_name, segment, h1_revenue, h2_revenue, h2_revenue - h1_revenue AS revenue_change, ROUND(CAST(100.0 * (h2_revenue - h1_revenue) / h1_revenue AS DECIMAL(18, 3)), 1) AS change_pct FROM r ORDER BY revenue_change LIMIT 5000",
+      "code": null,
+      "chart_spec": null,
+      "output_hash": "cf96ff0e5859abab",
+      "error": null,
+      "contains_pii": false
+    },
+    {
+      "id": "t4",
+      "agent": "sql",
+      "objective": "By product category for H1 vs H2 2025: revenue, units, average unit price (revenue/units), revenue change, units % change, price % change.",
+      "inputs": [],
+      "origin": "planner",
+      "status": "ok",
+      "attempts": 2,
+      "repairs": 1,
+      "sql": "WITH r AS (SELECT p.category, SUM(CASE WHEN o.order_date < CAST('2025-07-01' AS DATE) THEN i.quantity * i.unit_price ELSE 0 END) AS h1_revenue, SUM(CASE WHEN o.order_date >= CAST('2025-07-01' AS DATE) THEN i.quantity * i.unit_price ELSE 0 END) AS h2_revenue, SUM(CASE WHEN o.order_date < CAST('2025-07-01' AS DATE) THEN i.quantity ELSE 0 END) AS h1_units, SUM(CASE WHEN o.order_date >= CAST('2025-07-01' AS DATE) THEN i.quantity ELSE 0 END) AS h2_units FROM order_items AS i JOIN orders AS o ON o.order_id = i.order_id JOIN products AS p ON p.product_id = i.product_id WHERE o.order_date >= CAST('2025-01-01' AS DATE) GROUP BY p.category) SELECT category, h1_revenue, h2_revenue, h1_units, h2_units, ROUND(CAST(h1_revenue / h1_units AS DECIMAL(18, 3)), 2) AS h1_avg_unit_price, ROUND(CAST(h2_revenue / h2_units AS DECIMAL(18, 3)), 2) AS h2_avg_unit_price, h2_revenue - h1_revenue AS revenue_change, ROUND(CAST(100.0 * (h2_units - h1_units) / h1_units AS DECIMAL(18, 3)), 1) AS units_change_pct, ROUND(CAST(100.0 * ((h2_revenue / h2_units) / (h1_revenue / h1_units) - 1) AS DECIMAL(18, 3)), 1) AS price_change_pct FROM r ORDER BY revenue_change LIMIT 5000",
+      "code": null,
+      "chart_spec": null,
+      "output_hash": "d89bbb1ca26ecb26",
+      "error": null,
+      "contains_pii": false
+    },
+    {
+      "id": "t5",
+      "agent": "sql",
+      "objective": "By channel for H1 vs H2 2025: order count, revenue, revenue change, order % change.",
+      "inputs": [],
+      "origin": "planner",
+      "status": "ok",
+      "attempts": 1,
+      "repairs": 0,
+      "sql": "WITH ord AS (SELECT o.order_id, o.channel, o.order_date >= CAST('2025-07-01' AS DATE) AS is_h2, SUM(i.quantity * i.unit_price) AS rev FROM orders AS o JOIN order_items AS i ON i.order_id = o.order_id WHERE o.order_date >= CAST('2025-01-01' AS DATE) GROUP BY o.order_id, o.channel, o.order_date), ch AS (SELECT channel, COUNT(*) FILTER(WHERE NOT is_h2) AS h1_orders, COUNT(*) FILTER(WHERE is_h2) AS h2_orders, SUM(rev) FILTER(WHERE NOT is_h2) AS h1_revenue, SUM(rev) FILTER(WHERE is_h2) AS h2_revenue FROM ord GROUP BY channel) SELECT channel, h1_orders, h2_orders, h1_revenue, h2_revenue, h2_revenue - h1_revenue AS revenue_change, ROUND(CAST(100.0 * (h2_orders - h1_orders) / h1_orders AS DECIMAL(18, 3)), 1) AS orders_change_pct FROM ch ORDER BY revenue_change LIMIT 5000",
+      "code": null,
+      "chart_spec": null,
+      "output_hash": "3d10c4ac8307ab82",
+      "error": null,
+      "contains_pii": false
+    },
+    {
+      "id": "t6",
+      "agent": "sql",
+      "objective": "Monthly Partner-channel marketing spend and Partner-channel revenue: columns month, partner_spend, partner_revenue.",
+      "inputs": [],
+      "origin": "planner",
+      "status": "ok",
+      "attempts": 1,
+      "repairs": 0,
+      "sql": "WITH pr AS (SELECT DATE_TRUNC('MONTH', o.order_date) AS month, SUM(i.quantity * i.unit_price) AS partner_revenue FROM orders AS o JOIN order_items AS i ON i.order_id = o.order_id WHERE o.channel = 'Partner' GROUP BY 1) SELECT m.month, m.spend AS partner_spend, pr.partner_revenue FROM marketing_spend AS m JOIN pr ON pr.month = m.month WHERE m.channel = 'Partner' ORDER BY m.month LIMIT 5000",
+      "code": null,
+      "chart_spec": null,
+      "output_hash": "5001463b715f4a7f",
+      "error": null,
+      "contains_pii": false
+    },
+    {
+      "id": "t7",
+      "agent": "sql",
+      "objective": "Outreach list: EMEA Enterprise accounts with revenue in H1 2025 but no orders in H2 2025, with company_name, contact_name, email and H1 revenue (for account managers).",
+      "inputs": [],
+      "origin": "planner",
+      "status": "ok",
+      "attempts": 1,
+      "repairs": 0,
+      "sql": "WITH act AS (SELECT o.customer_id, SUM(CASE WHEN o.order_date >= CAST('2025-01-01' AS DATE) AND o.order_date < CAST('2025-07-01' AS DATE) THEN i.quantity * i.unit_price ELSE 0 END) AS h1_revenue, COUNT(*) FILTER(WHERE o.order_date >= CAST('2025-07-01' AS DATE)) AS h2_lines FROM orders AS o JOIN order_items AS i ON i.order_id = o.order_id GROUP BY 1) SELECT c.customer_id, c.company_name, c.contact_name, c.email, a.h1_revenue FROM act AS a JOIN customers AS c ON c.customer_id = a.customer_id JOIN regions AS rg ON rg.region_id = c.region_id WHERE rg.region_name = 'EMEA' AND c.segment = 'Enterprise' AND a.h1_revenue > 0 AND a.h2_lines = 0 ORDER BY a.h1_revenue DESC LIMIT 5000",
+      "code": null,
+      "chart_spec": null,
+      "output_hash": "6e8a05e139e04100",
+      "error": null,
+      "contains_pii": true
+    },
+    {
+      "id": "t8",
+      "agent": "python",
+      "objective": "Correlate monthly partner spend with partner revenue (levels and month-over-month changes) with p-values, revenue per spend dollar, and the H1->H2 2025 change in average monthly spend.",
+      "inputs": [
+        "t6"
+      ],
+      "origin": "planner",
+      "status": "ok",
+      "attempts": 1,
+      "repairs": 0,
+      "sql": null,
+      "code": "from scipy import stats\n\nd = dfs[\"t6\"].copy()\nd[\"month\"] = pd.to_datetime(d[\"month\"])\nd = d.sort_values(\"month\")\nr, p = stats.pearsonr(d[\"partner_spend\"], d[\"partner_revenue\"])\n# both series trend upward over time; correlate month-over-month changes to remove the shared trend\ndd = d[[\"partner_spend\", \"partner_revenue\"]].diff().dropna()\nr_diff, p_diff = stats.pearsonr(dd[\"partner_spend\"], dd[\"partner_revenue\"])\nfit = stats.linregress(d[\"partner_spend\"], d[\"partner_revenue\"])\nh1 = d[(d[\"month\"] >= \"2025-01-01\") & (d[\"month\"] < \"2025-07-01\")]\nh2 = d[d[\"month\"] >= \"2025-07-01\"]\nresult = {\n    \"n_months\": int(len(d)),\n    \"pearson_r_levels\": round(float(r), 3),\n    \"p_value_levels\": float(f\"{p:.2g}\"),\n    \"pearson_r_month_over_month\": round(float(r_diff), 3),\n    \"p_value_month_over_month\": float(f\"{p_diff:.2g}\"),\n    \"partner_revenue_per_spend_dollar\": round(float(fit.slope), 2),\n    \"avg_monthly_spend_h1_2025\": round(float(h1[\"partner_spend\"].mean()), 0),\n    \"avg_monthly_spend_h2_2025\": round(float(h2[\"partner_spend\"].mean()), 0),\n    \"spend_change_pct\": round(100 * (h2[\"partner_spend\"].mean() / h1[\"partner_spend\"].mean() - 1), 1),\n}",
+      "chart_spec": null,
+      "output_hash": "7c7fa263d07f9bb0",
+      "error": null,
+      "contains_pii": false
+    },
+    {
+      "id": "t9",
+      "agent": "python",
+      "objective": "Decompose each category's H1->H2 revenue change into volume effect and price effect.",
+      "inputs": [
+        "t4"
+      ],
+      "origin": "planner",
+      "status": "ok",
+      "attempts": 1,
+      "repairs": 0,
+      "sql": null,
+      "code": "d = dfs[\"t4\"].copy()\n# additive price/volume decomposition of the H1->H2 revenue change per category\nd[\"volume_effect\"] = (d[\"h2_units\"] - d[\"h1_units\"]) * d[\"h1_avg_unit_price\"]\nd[\"price_effect\"] = (d[\"h2_avg_unit_price\"] - d[\"h1_avg_unit_price\"]) * d[\"h2_units\"]\nd[\"mix_residual\"] = d[\"revenue_change\"] - d[\"volume_effect\"] - d[\"price_effect\"]\nresult = d[[\"category\", \"revenue_change\", \"volume_effect\", \"price_effect\", \"mix_residual\"]].round(0)\nresult = result.sort_values(\"revenue_change\").reset_index(drop=True)",
+      "chart_spec": null,
+      "output_hash": "20b0bc8acf9110af",
+      "error": null,
+      "contains_pii": false
+    },
+    {
+      "id": "t10",
+      "agent": "viz",
+      "objective": "Line chart of monthly revenue showing the July 2025 break.",
+      "inputs": [
+        "t1"
+      ],
+      "origin": "planner",
+      "status": "ok",
+      "attempts": 1,
+      "repairs": 0,
+      "sql": null,
+      "code": null,
+      "chart_spec": {
+        "chart_type": "line",
+        "source": "t1",
+        "x": "month",
+        "y": [
+          "revenue"
+        ],
+        "series": null,
+        "title": "Monthly revenue grew through June 2025, then dropped",
+        "x_label": "",
+        "y_label": "Revenue (USD)"
+      },
+      "output_hash": null,
+      "error": null,
+      "contains_pii": false
+    },
+    {
+      "id": "t11",
+      "agent": "viz",
+      "objective": "Horizontal bar chart of H1->H2 revenue change by region x segment.",
+      "inputs": [
+        "t3"
+      ],
+      "origin": "planner",
+      "status": "ok",
+      "attempts": 1,
+      "repairs": 0,
+      "sql": null,
+      "code": null,
+      "chart_spec": {
+        "chart_type": "barh",
+        "source": "t3",
+        "x": "region_segment",
+        "y": [
+          "revenue_change"
+        ],
+        "series": null,
+        "title": "EMEA Enterprise drove the H1\u2192H2 2025 decline",
+        "x_label": "Revenue change, H2 vs H1 2025 (USD)",
+        "y_label": null
+      },
+      "output_hash": null,
+      "error": null,
+      "contains_pii": false
+    },
+    {
+      "id": "t12",
+      "agent": "viz",
+      "objective": "Line chart of monthly partner marketing spend showing the cut.",
+      "inputs": [
+        "t6"
+      ],
+      "origin": "planner",
+      "status": "ok",
+      "attempts": 1,
+      "repairs": 0,
+      "sql": null,
+      "code": null,
+      "chart_spec": {
+        "chart_type": "line",
+        "source": "t6",
+        "x": "month",
+        "y": [
+          "partner_spend"
+        ],
+        "series": null,
+        "title": "Partner marketing spend was cut sharply from July 2025",
+        "x_label": "",
+        "y_label": "Monthly partner spend (USD)"
+      },
+      "output_hash": null,
+      "error": null,
+      "contains_pii": false
+    },
+    {
+      "id": "t13",
+      "agent": "sql",
+      "objective": "For Enterprise accounts by region: accounts active in H1 2025, accounts with H1 revenue but zero H2 2025 revenue (churned), churn rate %, and H1 revenue of churned accounts.",
+      "inputs": [],
+      "origin": "critic",
+      "status": "ok",
+      "attempts": 1,
+      "repairs": 0,
+      "sql": "WITH act AS (SELECT o.customer_id, SUM(CASE WHEN o.order_date >= CAST('2025-01-01' AS DATE) AND o.order_date < CAST('2025-07-01' AS DATE) THEN i.quantity * i.unit_price ELSE 0 END) AS h1_revenue, SUM(CASE WHEN o.order_date >= CAST('2025-07-01' AS DATE) THEN i.quantity * i.unit_price ELSE 0 END) AS h2_revenue FROM orders AS o JOIN order_items AS i ON i.order_id = o.order_id GROUP BY o.customer_id), seg AS (SELECT rg.region_name, c.segment, COUNT(*) FILTER(WHERE a.h1_revenue > 0) AS h1_active_accounts, COUNT(*) FILTER(WHERE a.h1_revenue > 0 AND a.h2_revenue = 0) AS churned_accounts, SUM(a.h1_revenue) FILTER(WHERE a.h1_revenue > 0 AND a.h2_revenue = 0) AS h1_revenue_of_churned FROM act AS a JOIN customers AS c ON c.customer_id = a.customer_id JOIN regions AS rg ON rg.region_id = c.region_id WHERE c.segment = 'Enterprise' GROUP BY rg.region_name, c.segment) SELECT region_name, segment, h1_active_accounts, churned_accounts, ROUND(CAST(100.0 * churned_accounts / h1_active_accounts AS DECIMAL(18, 3)), 1) AS churn_rate_pct, h1_revenue_of_churned FROM seg ORDER BY churn_rate_pct DESC LIMIT 5000",
+      "code": null,
+      "chart_spec": null,
+      "output_hash": "d7b663bc3bffd8cd",
+      "error": null,
+      "contains_pii": false
+    }
+  ],
+  "approvals": [
+    {
+      "task_id": "t7",
+      "sql": "WITH act AS (SELECT o.customer_id, SUM(CASE WHEN o.order_date >= CAST('2025-01-01' AS DATE) AND o.order_date < CAST('2025-07-01' AS DATE) THEN i.quantity * i.unit_price ELSE 0 END) AS h1_revenue, COUNT(*) FILTER(WHERE o.order_date >= CAST('2025-07-01' AS DATE)) AS h2_lines FROM orders AS o JOIN order_items AS i ON i.order_id = o.order_id GROUP BY 1) SELECT c.customer_id, c.company_name, c.contact_name, c.email, a.h1_revenue FROM act AS a JOIN customers AS c ON c.customer_id = a.customer_id JOIN regions AS rg ON rg.region_id = c.region_id WHERE rg.region_name = 'EMEA' AND c.segment = 'Enterprise' AND a.h1_revenue > 0 AND a.h2_lines = 0 ORDER BY a.h1_revenue DESC LIMIT 5000",
+      "reasons": [
+        "Query reads sensitive column(s): customers.contact_name, customers.email."
+      ],
+      "approved": true,
+      "by": "auto-approve policy",
+      "comment": ""
+    }
+  ],
+  "critic": {
+    "rounds": 2,
+    "final": {
+      "approved": true,
+      "issues": [
+        {
+          "severity": "minor",
+          "finding_index": 4,
+          "problem": "The partner spend cut and EMEA Enterprise churn start in the same month; a holdout test is needed to establish the causal effect of spend.",
+          "suggested_fix": "Mention in limitations and recommend a controlled budget test."
+        }
+      ],
+      "follow_up_tasks": []
+    },
+    "automated_issues": [],
+    "unresolved": []
+  },
+  "usage": {
+    "llm_calls": 21,
+    "input_tokens": 30529,
+    "output_tokens": 5714,
+    "total_tokens": 36243,
+    "cost_usd": 0.021354,
+    "llm_latency_s": 0.0,
+    "estimated": true
+  },
+  "usage_by_role": {
+    "data_analyst": {
+      "calls": 3,
+      "tokens": 8952,
+      "cost_usd": 0.004905
+    },
+    "planner": {
+      "calls": 1,
+      "tokens": 2096,
+      "cost_usd": 0.0016
+    },
+    "sql_agent": {
+      "calls": 9,
+      "tokens": 11041,
+      "cost_usd": 0.006509
+    },
+    "python_agent": {
+      "calls": 2,
+      "tokens": 1617,
+      "cost_usd": 0.001248
+    },
+    "viz_agent": {
+      "calls": 3,
+      "tokens": 1266,
+      "cost_usd": 0.000678
+    },
+    "critic": {
+      "calls": 2,
+      "tokens": 9283,
+      "cost_usd": 0.004201
+    },
+    "report_agent": {
+      "calls": 1,
+      "tokens": 1988,
+      "cost_usd": 0.00221
+    }
+  },
+  "bus": [
+    {
+      "sender": "planner",
+      "recipient": "all",
+      "kind": "plan",
+      "content": "Plan: t1->sql; t2->sql; t3->sql; t4->sql; t5->sql; t6->sql; t7->sql; t8->python; t9->python; t10->viz; t11->viz; t12->viz"
+    },
+    {
+      "sender": "sql_agent",
+      "recipient": "viz_agent",
+      "kind": "handoff",
+      "content": "t1 is ready for t10: 24 rows, columns ['month', 'revenue']"
+    },
+    {
+      "sender": "sql_agent",
+      "recipient": "viz_agent",
+      "kind": "handoff",
+      "content": "t3 is ready for t11: 12 rows, columns ['region_segment', 'region_name', 'segment', 'h1_revenue', 'h2_revenue', 'revenue_change', 'change_pct']"
+    },
+    {
+      "sender": "sql_agent",
+      "recipient": "python_agent",
+      "kind": "handoff",
+      "content": "t4 is ready for t9: 5 rows, columns ['category', 'h1_revenue', 'h2_revenue', 'h1_units', 'h2_units', 'h1_avg_unit_price', 'h2_avg_unit_price', 'revenue_change', 'units_change_pct', 'price_change_pct']"
+    },
+    {
+      "sender": "sql_agent",
+      "recipient": "python_agent",
+      "kind": "handoff",
+      "content": "t6 is ready for t8: 24 rows, columns ['month', 'partner_spend', 'partner_revenue']"
+    },
+    {
+      "sender": "sql_agent",
+      "recipient": "viz_agent",
+      "kind": "handoff",
+      "content": "t6 is ready for t12: 24 rows, columns ['month', 'partner_spend', 'partner_revenue']"
+    },
+    {
+      "sender": "human",
+      "recipient": "sql_agent",
+      "kind": "approval",
+      "content": "APPROVED t7:"
+    },
+    {
+      "sender": "critic",
+      "recipient": "data_analyst",
+      "kind": "critique",
+      "content": "- [blocker] finding 1: number(s) ['194%'] not found in cited evidence ['t3'] -> use the exact figures from the evidence, or add a task that computes them\n- [major] finding 1: '194% of the net decline' is not in any evidence (mental arithmetic), and 'because these accounts churned' is asserted without account-level evidence; t7 is a restricted contact list, not an analysis. -> Compare the EMEA Enterprise drop with the net decline without inventing a ratio, and quantify churned accounts and their H1 revenue.\n- [minor] finding 3: Partner spend and revenue both trend upward; level correlation is weak (r = 0.395). Cite the month-over-month correlation and keep causal language hedged. -> Use pearson_r_month_over_month from t8.\n- [minor] finding None: Drivers overlap (EMEA Enterprise buys largely through Partner; Electronics sells in every region), so their contributions must not be summed. -> State that the drivers are overlapping, not additive."
+    },
+    {
+      "sender": "critic",
+      "recipient": "all",
+      "kind": "request",
+      "content": "Follow-up tasks: t13: For Enterprise accounts by region: accounts active in H1 2025, accounts with H1 revenue but zero H2 2025 revenue (churned), churn rate %, and H1 revenue of churned accounts."
+    }
+  ],
+  "error": null
+}

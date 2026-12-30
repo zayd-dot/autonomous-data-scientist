@@ -1,0 +1,37 @@
+# Default: API + PostgreSQL warehouse.
+#   docker compose up --build
+#   open http://localhost:8000/docs
+# Offline demo (no API key): ADS_LLM_PROVIDER=replay docker compose up --build
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ads
+      POSTGRES_PASSWORD: ads
+      POSTGRES_DB: warehouse
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ads -d warehouse"]
+      interval: 3s
+      retries: 20
+
+  api:
+    build: .
+    depends_on:
+      postgres: { condition: service_healthy }
+    ports: ["8000:8000"]
+    env_file: [{ path: .env, required: false }]
+    environment:
+      ADS_WAREHOUSE: postgres
+      DATABASE_URL: postgresql://ads:ads@postgres:5432/warehouse
+      ADS_LLM_PROVIDER: ${ADS_LLM_PROVIDER:-openai}
+      ADS_MODEL: ${ADS_MODEL:-gpt-4.1-mini}
+    volumes: [runs:/app/runs]
+    # the sandbox needs no network; the API itself only talks to postgres + the LLM provider
+    security_opt: ["no-new-privileges:true"]
+    read_only: false
+
+volumes:
+  pgdata:
+  runs:

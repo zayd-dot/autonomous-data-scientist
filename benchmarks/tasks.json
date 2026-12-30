@@ -1,0 +1,77 @@
+{
+  "description": "Questions with known answers over the seeded warehouse (seed=7). Gold answers are computed at benchmark time by `gold_sql`, so they stay correct if the data is regenerated. H1 2025 = 2025-01-01..2025-06-30, H2 2025 = 2025-07-01..2025-12-31.",
+  "tasks": [
+    {
+      "id": "q01_total_q3",
+      "question": "What was total revenue in Q3 2025 (July-September)?",
+      "kind": "number", "rel_tol": 0.005, "skills": ["sql"], "difficulty": "easy",
+      "gold_sql": "SELECT SUM(i.quantity * i.unit_price) AS answer FROM order_items i JOIN orders o ON o.order_id = i.order_id WHERE o.order_date >= DATE '2025-07-01' AND o.order_date < DATE '2025-10-01'"
+    },
+    {
+      "id": "q02_hoh_pct",
+      "question": "By what percentage did total revenue change from H1 2025 to H2 2025?",
+      "kind": "number", "abs_tol": 0.2, "skills": ["sql"], "difficulty": "easy",
+      "gold_sql": "SELECT 100.0 * (SUM(CASE WHEN o.order_date >= DATE '2025-07-01' THEN i.quantity * i.unit_price END) / SUM(CASE WHEN o.order_date < DATE '2025-07-01' THEN i.quantity * i.unit_price END) - 1) AS answer FROM order_items i JOIN orders o ON o.order_id = i.order_id WHERE o.order_date >= DATE '2025-01-01'"
+    },
+    {
+      "id": "q03_region_decline",
+      "question": "Which region had the largest absolute revenue decrease between H1 2025 and H2 2025?",
+      "kind": "label", "skills": ["sql", "join"], "difficulty": "medium",
+      "gold_sql": "SELECT rg.region_name AS answer FROM order_items i JOIN orders o ON o.order_id = i.order_id JOIN customers c ON c.customer_id = o.customer_id JOIN regions rg ON rg.region_id = c.region_id WHERE o.order_date >= DATE '2025-01-01' GROUP BY 1 ORDER BY SUM(CASE WHEN o.order_date >= DATE '2025-07-01' THEN i.quantity * i.unit_price ELSE 0 END) - SUM(CASE WHEN o.order_date < DATE '2025-07-01' THEN i.quantity * i.unit_price ELSE 0 END) LIMIT 1"
+    },
+    {
+      "id": "q04_emea_segment",
+      "question": "Within EMEA, which customer segment drove the revenue decline from H1 2025 to H2 2025?",
+      "kind": "label", "skills": ["sql", "join"], "difficulty": "medium",
+      "gold_sql": "SELECT c.segment AS answer FROM order_items i JOIN orders o ON o.order_id = i.order_id JOIN customers c ON c.customer_id = o.customer_id JOIN regions rg ON rg.region_id = c.region_id WHERE o.order_date >= DATE '2025-01-01' AND rg.region_name = 'EMEA' GROUP BY 1 ORDER BY SUM(CASE WHEN o.order_date >= DATE '2025-07-01' THEN i.quantity * i.unit_price ELSE 0 END) - SUM(CASE WHEN o.order_date < DATE '2025-07-01' THEN i.quantity * i.unit_price ELSE 0 END) LIMIT 1"
+    },
+    {
+      "id": "q05_category_units",
+      "question": "Which product category had the largest percentage drop in units sold from H1 2025 to H2 2025?",
+      "kind": "label", "skills": ["sql", "join"], "difficulty": "medium",
+      "gold_sql": "SELECT p.category AS answer FROM order_items i JOIN orders o ON o.order_id = i.order_id JOIN products p ON p.product_id = i.product_id WHERE o.order_date >= DATE '2025-01-01' GROUP BY 1 ORDER BY 1.0 * SUM(CASE WHEN o.order_date >= DATE '2025-07-01' THEN i.quantity ELSE 0 END) / SUM(CASE WHEN o.order_date < DATE '2025-07-01' THEN i.quantity ELSE 0 END) LIMIT 1"
+    },
+    {
+      "id": "q06_electronics_price",
+      "question": "By what percentage did the average net unit price of Electronics (revenue divided by units) change from H1 2025 to H2 2025?",
+      "kind": "number", "abs_tol": 0.3, "skills": ["sql", "join"], "difficulty": "medium",
+      "gold_sql": "SELECT 100.0 * ((SUM(CASE WHEN o.order_date >= DATE '2025-07-01' THEN i.quantity * i.unit_price END) / SUM(CASE WHEN o.order_date >= DATE '2025-07-01' THEN i.quantity END)) / (SUM(CASE WHEN o.order_date < DATE '2025-07-01' THEN i.quantity * i.unit_price END) / SUM(CASE WHEN o.order_date < DATE '2025-07-01' THEN i.quantity END)) - 1) AS answer FROM order_items i JOIN orders o ON o.order_id = i.order_id JOIN products p ON p.product_id = i.product_id WHERE o.order_date >= DATE '2025-01-01' AND p.category = 'Electronics'"
+    },
+    {
+      "id": "q07_channel_orders",
+      "question": "Which sales channel had the largest decrease in number of orders from H1 2025 to H2 2025?",
+      "kind": "label", "skills": ["sql"], "difficulty": "easy",
+      "gold_sql": "SELECT channel AS answer FROM orders WHERE order_date >= DATE '2025-01-01' GROUP BY 1 ORDER BY SUM(CASE WHEN order_date >= DATE '2025-07-01' THEN 1 ELSE 0 END) - SUM(CASE WHEN order_date < DATE '2025-07-01' THEN 1 ELSE 0 END) LIMIT 1"
+    },
+    {
+      "id": "q08_dec_customers",
+      "question": "How many distinct customers placed at least one order in December 2025?",
+      "kind": "number", "rel_tol": 0.0, "skills": ["sql"], "difficulty": "easy",
+      "gold_sql": "SELECT COUNT(DISTINCT customer_id) AS answer FROM orders WHERE order_date >= DATE '2025-12-01' AND order_date < DATE '2026-01-01'"
+    },
+    {
+      "id": "q09_emea_churn",
+      "question": "How many EMEA Enterprise customers had revenue in H1 2025 but placed no orders at all in H2 2025?",
+      "kind": "number", "rel_tol": 0.0, "skills": ["sql", "join", "anti-join"], "difficulty": "hard",
+      "gold_sql": "WITH a AS (SELECT o.customer_id, SUM(CASE WHEN o.order_date >= DATE '2025-01-01' AND o.order_date < DATE '2025-07-01' THEN 1 ELSE 0 END) AS h1, SUM(CASE WHEN o.order_date >= DATE '2025-07-01' THEN 1 ELSE 0 END) AS h2 FROM orders o GROUP BY 1) SELECT COUNT(*) AS answer FROM a JOIN customers c ON c.customer_id = a.customer_id JOIN regions rg ON rg.region_id = c.region_id WHERE rg.region_name = 'EMEA' AND c.segment = 'Enterprise' AND a.h1 > 0 AND a.h2 = 0"
+    },
+    {
+      "id": "q10_partner_corr",
+      "question": "What is the Pearson correlation between monthly Partner-channel marketing spend and monthly Partner-channel revenue over all 24 months?",
+      "kind": "number", "abs_tol": 0.02, "skills": ["sql", "statistics"], "difficulty": "hard",
+      "gold_sql": "WITH pr AS (SELECT date_trunc('month', o.order_date) AS month, SUM(i.quantity * i.unit_price) AS rev FROM orders o JOIN order_items i ON i.order_id = o.order_id WHERE o.channel = 'Partner' GROUP BY 1) SELECT corr(m.spend, pr.rev) AS answer FROM marketing_spend m JOIN pr ON pr.month = m.month WHERE m.channel = 'Partner'"
+    },
+    {
+      "id": "q11_partner_aov",
+      "question": "What was the average order value (revenue per order) for Partner-channel orders placed in 2025?",
+      "kind": "number", "rel_tol": 0.005, "skills": ["sql", "fan-out"], "difficulty": "hard",
+      "gold_sql": "SELECT SUM(i.quantity * i.unit_price) / COUNT(DISTINCT o.order_id) AS answer FROM orders o JOIN order_items i ON i.order_id = o.order_id WHERE o.channel = 'Partner' AND o.order_date >= DATE '2025-01-01' AND o.order_date < DATE '2026-01-01'"
+    },
+    {
+      "id": "q12_decline_driver",
+      "question": "Revenue fell from H1 2025 to H2 2025. Which single region-and-segment combination (for example 'APAC SMB') contributed the largest revenue decrease?",
+      "kind": "label", "skills": ["sql", "join", "reasoning"], "difficulty": "hard",
+      "gold_sql": "SELECT rg.region_name || ' ' || c.segment AS answer FROM order_items i JOIN orders o ON o.order_id = i.order_id JOIN customers c ON c.customer_id = o.customer_id JOIN regions rg ON rg.region_id = c.region_id WHERE o.order_date >= DATE '2025-01-01' GROUP BY 1 ORDER BY SUM(CASE WHEN o.order_date >= DATE '2025-07-01' THEN i.quantity * i.unit_price ELSE 0 END) - SUM(CASE WHEN o.order_date < DATE '2025-07-01' THEN i.quantity * i.unit_price ELSE 0 END) LIMIT 1"
+    }
+  ]
+}
